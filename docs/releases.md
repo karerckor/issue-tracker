@@ -50,6 +50,12 @@ existing tag. If npm already accepted the identical tarball, publication is
 skipped and the GitHub release asset is reconciled. A different tarball for an
 already published version is rejected; npm versions cannot be overwritten.
 
+npm can accept an upload before the version becomes installable while it runs
+[publish-time scanning](https://github.blog/changelog/2026-07-28-npm-publish-time-malware-scanning-and-dual-use-metadata/).
+If the publish log says the package is being processed, wait until `npm view`
+returns the version before installing or retrying publication. A temporary
+registry `404` during this window is not a reason to publish the version again.
+
 ## Verification
 
 Confirm CI and Release workflow results, the GitHub Release tag and asset, and
