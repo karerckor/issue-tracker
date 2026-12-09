@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
 import { mkdtemp, mkdir, writeFile, readFile, stat, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -55,7 +57,7 @@ import { defaultStatuses } from '@karerckor-dev/issue-tracker/plugins/default-st
 import { labels } from '@karerckor-dev/issue-tracker/plugins/labels';
 import { attachments } from '@karerckor-dev/issue-tracker/plugins/attachments';
 import { conversations } from '@karerckor-dev/issue-tracker/plugins/conversations';
-for (const part of ['', '/plugin', '/storage', '/config', '/storage-json', '/plugins/default-statuses', '/plugins/labels', '/plugins/attachments', '/plugins/conversations', '/cli', '/mcp', '/discovery']) {
+for (const part of ['', '/plugin', '/storage', '/config', '/storage-json', '/plugins/default-statuses', '/plugins/labels', '/plugins/attachments', '/plugins/conversations', '/cli', '/mcp', '/api', '/discovery']) {
   assert.ok(Object.keys(await import('@karerckor-dev/issue-tracker' + part)).length);
 }
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -88,7 +90,8 @@ for (const extension of ['json', 'js', 'ts']) {
   await mkdir(foreign);
   const cli = join(consumer, 'node_modules', '.bin', 'issues');
   const mcp = join(consumer, 'node_modules', '.bin', 'issues-mcp');
-  for (const executable of [cli, mcp]) assert.ok((await stat(executable)).mode & 0o111);
+  const httpApi = join(consumer, 'node_modules', '.bin', 'issues-api');
+  for (const executable of [cli, mcp, httpApi]) assert.ok((await stat(executable)).mode & 0o111);
   const cliJson = (args) => JSON.parse(run(cli, args, foreign));
   cliJson(['init']);
   await writeFile(
@@ -162,6 +165,51 @@ export default options => definePlugin({
     await client.close();
   }
   assert.match(diagnostics, /foreign plugin loaded/);
+  const declarations = run(httpApi, ['types', '--cwd', foreign]);
+  assert.match(declarations, /export type AppType = Hono</);
+  assert.match(declarations, /"scores\.set": \{/);
+  assert.match(declarations, /"scores\.double": number;/);
+  assert.match(run(httpApi, ['openapi', '--cwd', foreign]), /^openapi: "3\.1\.0"/);
+  const server = spawn(httpApi, ['--cwd', foreign, '--port', '0', '--openapi'], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  try {
+    const [line] = await once(createInterface({ input: server.stdout }), 'line');
+    const { url } = JSON.parse(line);
+    const meta = await (await fetch(url + '/meta')).json();
+    assert.ok(meta.commands['scores.set']);
+    assert.deepEqual(
+      meta.fields.filter((field) => field.plugin === 'scores').map((f) => [f.name, f.virtual]),
+      [
+        ['scores', false],
+        ['scores.double', true],
+      ],
+    );
+    assert.equal(JSON.stringify(meta).includes('package-smoke-private-token'), false);
+    const issue = await (await fetch(url + '/issues/cli?computed=*')).json();
+    assert.equal(issue.computed['scores.double'], 14);
+    const document = await (await fetch(url + '/openapi.json')).json();
+    assert.ok(document.paths['/commands/scores.set'].post);
+    assert.match(await (await fetch(url + '/docs')).text(), /createApiReference/);
+    const socket = new WebSocket(url.replace(/^http/, 'ws') + '/ws/issues/cli');
+    const received = [];
+    await new Promise((resolve, reject) => {
+      socket.onerror = reject;
+      socket.onmessage = (message) => {
+        received.push(JSON.parse(message.data));
+        if (received.length === 2) resolve();
+      };
+    });
+    socket.close();
+    assert.deepEqual(
+      received.map((event) => event.type),
+      ['ready', 'issue.snapshot'],
+    );
+    assert.equal(received[1].snapshot.issue.fields.scores.points, 7);
+  } finally {
+    server.kill('SIGTERM');
+    await once(server, 'exit');
+  }
   for (const extension of ['js', 'cjs']) {
     const directory = join(temporary, 'foreign-' + extension);
     await mkdir(directory);
@@ -238,7 +286,7 @@ await tracker.close();
     consumer,
   );
   console.log(
-    'Package smoke passed: 12 public exports, npm bin links, foreign-project CLI and MCP tools/resources, JSON/JS/TS configs and declaration types.',
+    'Package smoke passed: 13 public exports, npm bin links, foreign-project CLI, MCP tools/resources, HTTP API with WebSocket and OpenAPI, JSON/JS/TS configs and declaration types.',
   );
   console.log('Tarball contains ' + packed.files.length + ' files; source/tests/docs excluded.');
 } finally {

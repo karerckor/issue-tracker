@@ -4,7 +4,7 @@
 
 See [Releases](https://github.com/karerckor/issue-tracker/blob/main/docs/releases.md) for CI, version tags, changelog generation and npm publishing.
 
-CLI and MCP stdio executables are included. Git synchronization, production database adapters, and a web UI remain outside the current scope.
+CLI, MCP stdio and JSON HTTP API (Hono) executables are included. Git synchronization, production database adapters, and a web UI remain outside the current scope.
 
 ## Get started
 
@@ -54,7 +54,7 @@ try {
 
 ## CLI
 
-The package provides two executables, `issues` and `issues-mcp`. For temporary use, specify the package and the executable explicitly:
+The package provides three executables: `issues`, `issues-mcp` and `issues-api` (see [HTTP API](#http-api)). For temporary use, specify the package and the executable explicitly:
 
 ```sh
 npx --yes --package=@karerckor-dev/issue-tracker issues --cwd /path/to/project init
@@ -63,7 +63,7 @@ pnpx --package=@karerckor-dev/issue-tracker issues --cwd /path/to/project list
 
 `pnpx` is an alias for [`pnpm dlx`](https://pnpm.io/10.x/cli/dlx), whose `--package` option selects the package to install before running the named executable.
 
-A local installation adds both executables to npm's `.bin`. From a built source checkout the same executables live in `./.bin/`:
+A local installation adds the executables to npm's `.bin`. From a built source checkout the same executables live in `./.bin/`:
 
 ```sh
 npm run build
@@ -150,9 +150,123 @@ issues://tracker/workflow
 
 The schema view includes core issue/snapshot schemas, separate plugin field schemas, required namespaces and computed-field definitions. Plugin options, workflow private settings and collection implementation options are excluded; schema documents themselves are public. Discovery does not initialize storage and remains available before migrations. Data operations open the configured tracker lazily. Computed fields run only when explicitly selected for one issue.
 
-Configuration and plugin definitions are a startup snapshot. Restart the server after changing them. Cancellation is forwarded to core, and shutdown drains active requests and closes the tracker. The server does not automatically migrate data or retry writes. HTTP transport is outside this implementation.
+Configuration and plugin definitions are a startup snapshot. Restart the server after changing them. Cancellation is forwarded to core, and shutdown drains active requests and closes the tracker. The server does not automatically migrate data or retry writes. For HTTP, use [`issues-api`](#http-api).
 
-Programmatic adapters are available from `@karerckor-dev/issue-tracker/cli`, `/mcp`, and `/discovery`; importing the core entry does not start either executable or an MCP transport.
+Programmatic adapters are available from `@karerckor-dev/issue-tracker/cli`, `/mcp`, `/api`, and `/discovery`; importing the core entry does not start either executable or an MCP transport.
+
+## HTTP API
+
+`issues-api` serves one configured project as a JSON HTTP API built on [Hono](https://hono.dev). It has no UI. It also generates TypeScript declarations, so a frontend can call the API with a typed [`hono/client`](https://hono.dev/docs/guides/rpc).
+
+```sh
+./.bin/issues-api --cwd /path/to/project --port 4000 --cors http://localhost:5173
+# Or after npm installation:
+issues-api --cwd /path/to/project --base-path /api --token "$ISSUES_API_TOKEN"
+```
+
+On start, the server prints one JSON line to stdout, for example `{"status":"listening","url":"http://127.0.0.1:4000",...}`. Plugin console output goes to stderr. Options:
+
+| Option              | Default                         | Purpose                                                                                        |
+| ------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `--cwd`, `--config` | config discovery                | Select the project, as with `issues`                                                           |
+| `--host`            | `127.0.0.1` (`ISSUES_API_HOST`) | Interface to bind                                                                              |
+| `--port`            | `4000` (`ISSUES_API_PORT`)      | Port; `0` picks a free one                                                                     |
+| `--base-path`       | none                            | Mount every route under a prefix such as `/api`                                                |
+| `--cors ORIGIN`     | disabled                        | Allow a browser origin; repeat it or pass `*`                                                  |
+| `--token`           | `ISSUES_API_TOKEN`              | Require `Authorization: Bearer TOKEN` on every route except `/health`                          |
+| `--actor`           | none                            | Default actor; a request can override it with the `X-Issues-Actor` header                      |
+| `--body-limit`      | `1048576`                       | Maximum request body size in bytes                                                             |
+| `--openapi`         | disabled                        | Serve `/openapi.json`, `/openapi.yaml` and a [Scalar](https://scalar.com) reference at `/docs` |
+
+Storage opens before the server starts listening, so a migration or configuration error fails at startup. `SIGINT` and `SIGTERM` drain active requests and close the tracker. Restart the server after changing the configuration or plugins.
+
+### Routes
+
+| Route                                                          | Purpose                                                                                                                                      |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                                  | Liveness probe                                                                                                                               |
+| `GET /meta`                                                    | All metadata: plugins, commands, fields, collections, workflow, query rules, schemas, routes                                                 |
+| `GET /meta/plugins`, `/meta/plugins/:id`                       | Each plugin's version, dependencies, commands, stored field, virtual fields, collections, hook counts, workflow ownership and options schema |
+| `GET /meta/commands`, `/meta/commands/:name`                   | Command mode, read-only flag, owning plugin, input/output schemas and route                                                                  |
+| `GET /meta/fields?kind=&plugin=&virtual=`                      | Core, stored and computed fields. `virtual: true` marks computed fields, which are resolved on read and never stored                         |
+| `GET /meta/workflow`, `/meta/schema`                           | Workflow (with the plugin that provides it) and the JSON Schema view                                                                         |
+| `GET /types`                                                   | The same TypeScript declarations as `issues-api types`                                                                                       |
+| `GET /issues?limit=&cursor=&status=&where=&orderBy=&computed=` | List issues. `where` and `orderBy` are JSON; `status` can repeat                                                                             |
+| `POST /issues/query`                                           | List issues with a JSON query body, plus optional `"computed": [...]`                                                                        |
+| `GET /issues/:id?computed=NAME`                                | Get one issue. Repeat `computed`, separate names with commas, or use `*` for every virtual field                                             |
+| `POST /issues`, `PATCH /issues/:id`                            | `issues.create` and `issues.update`                                                                                                          |
+| `POST /issues/:id/transition`, `/link`, `/unlink`              | `issues.transition`, `issues.link`, `issues.unlink`                                                                                          |
+| `POST /commands/:name`                                         | Execute any core or plugin command; the body is the command input                                                                            |
+| `GET /ws/commands`, `/ws/issues`, `/ws/issues/:id`             | WebSocket streams; see [Realtime](#realtime)                                                                                                 |
+| `GET /openapi.json`, `/openapi.yaml`, `/docs`                  | OpenAPI 3.1 document and Scalar reference; only with `--openapi`                                                                             |
+
+Mutations and commands return the core `{ data, changedIssues, warnings }` envelope. Errors use `{ code, message, details }` with an HTTP status: `400` for validation errors, `401` for a missing or wrong token, `404` for unknown issues, records, commands and plugins, `409` for stale revisions or a required migration, `413` for an oversized body, `426` for a plain request to a WebSocket route, `503` during shutdown or while storage is busy, and `500` for anything else. Plugin option values are never exposed; only their schemas are.
+
+### Realtime
+
+Three WebSocket routes publish JSON events for the commands that run through this server, including the REST issue routes:
+
+| Stream           | Query                                   | Events                                                                                                     |
+| ---------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `/ws/commands`   | `command`, `plugin` (`issues` for core) | `command.executed` with the input and `{ data, changedIssues, warnings }`; `command.failed` with the error |
+| `/ws/issues`     | `id` (repeatable), `computed`           | `issue.changed` for every changed issue, with its current snapshot                                         |
+| `/ws/issues/:id` | `computed`                              | `issue.snapshot` on connect (`null` if the issue does not exist yet), then `issue.changed`                 |
+
+Every stream first sends `{ "type": "ready", "stream": ..., "filters": ... }`. Events carry `seq`, `time`, `requestId` and `actor`. `issue.changed` carries the revision the command wrote and a snapshot read after the commit, which can be newer. Snapshots include the virtual fields selected with `computed` (`*` for all). When an action fails after committing nested commands, `command.failed` lists the committed issues, and their `issue.changed` events are still sent. Send `{"type":"ping"}` to get `{"type":"pong"}`.
+
+Browsers cannot set headers on a WebSocket, so with `--token` they pass `?token=TOKEN`. That parameter is accepted only on `/ws/*` routes. A plain `GET` of a stream returns `426`. A subscriber that falls more than 8 MiB behind is disconnected with close code `1013`. Shutdown delivers the queued events, then closes streams with `1001`.
+
+Events cover only commands executed by this server process. Writes made by the `issues` CLI, MCP or another process to the same storage are not observed.
+
+```ts
+const socket = api.ws.issues[':id'].$ws({ param: { id: 'demo' }, query: { computed: '*' } });
+socket.onmessage = (message) => {
+  const event: IssueStreamEvent = JSON.parse(message.data);
+  if (event.type === 'issue.snapshot' || event.type === 'issue.changed') render(event.snapshot);
+};
+```
+
+### OpenAPI and Scalar
+
+With `--openapi`, the server also serves `/openapi.json`, `/openapi.yaml` and `/docs`, a Scalar API reference page loaded from the jsDelivr CDN. These three routes stay public when `--token` is set, so the page can load the document. The token still protects the data routes, and the document declares bearer authentication for them. To write the document without starting a server:
+
+```sh
+issues-api openapi --cwd /path/to/project --base-path /api --out openapi.yaml
+issues-api openapi --format json > openapi.json
+```
+
+The document is OpenAPI 3.1. It has a typed operation for every plugin command, tagged by plugin. Command, stored field and computed field schemas are embedded under `components.schemas` (`commands.NAME.input`, `fields.PLUGIN`, `computed.NAME`), with their local `$ref`s rewritten. The WebSocket streams are listed with an `x-websocket: true` extension and event schemas. Set `ISSUES_API_TOKEN` to declare bearer authentication in an offline document.
+
+### Typed client
+
+Generate declarations for the project's current plugins and copy them into the frontend:
+
+```sh
+issues-api types --cwd /path/to/project --out src/issue-tracker-api.d.ts
+```
+
+The file is self-contained. Its only import is a type-only import of `hono`, so the frontend needs `hono` but not this package. It exports `AppType` for `hc`, typed `Issue`, `IssueFields` (stored plugin fields), `ComputedFields` (virtual fields), `Commands` (the input and output of every command), `WorkflowStatus`, `PluginId`, the `TrackerMeta` response types and the realtime events (`CommandStreamEvent`, `IssuesStreamEvent`, `IssueStreamEvent`). Narrowing `CommandEvent` on `command` types its `input` and `result`:
+
+```ts
+import { hc } from 'hono/client';
+import type { AppType } from './issue-tracker-api';
+
+const api = hc<AppType>('http://127.0.0.1:4000');
+
+const created = await api.issues.$post({ json: { title: 'Broken link', author: 'me' } });
+// Responses are a union of the success body and ApiError; `ok` narrows it.
+if (!created.ok) throw new Error((await created.json()).message);
+const { data } = await created.json();
+await api.commands['labels.add'].$post({ json: { issueId: data.id, label: 'bug' } });
+const res = await api.issues[':id'].$get({ param: { id: data.id }, query: { computed: '*' } });
+if (res.ok) {
+  const issue = await res.json();
+  issue.issue.fields.labels?.values; // string[] | undefined
+  issue.computed?.['attachments.summary']?.count; // number | undefined
+}
+```
+
+With `--base-path /api`, include the prefix in the client URL: `hc<AppType>('http://127.0.0.1:4000/api')`. Regenerate the declarations whenever plugins change. To build the Hono app inside your own server, use `createIssueTrackerApi()` or `createApiApp()` from `@karerckor-dev/issue-tracker/api`. Serve that app on Node.js with `serveApi()`, which also enables the WebSocket streams. `generateApiTypes()`, `generateOpenApi()`, `describeApi()` and `EventHub` are exported from the same entry.
 
 ## Agent skills
 
