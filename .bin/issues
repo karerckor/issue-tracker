@@ -1,0 +1,15 @@
+#!/usr/bin/env node
+
+try {
+  const { redirectConsole } = await import('./console.mjs');
+  redirectConsole();
+  const { main } = await import('../dist/cli.js');
+  process.exitCode = await main(process.argv.slice(2));
+} catch {
+  process.stderr.write(JSON.stringify({
+    code: 'StartupError',
+    message: 'Could not start the issue tracker CLI',
+    details: {},
+  }) + '\n');
+  process.exitCode = 1;
+}

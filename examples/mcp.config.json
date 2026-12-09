@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "issues": {
+      "command": "/absolute/path/to/issue-tracker/.bin/issues-mcp",
+      "args": ["--cwd", "/absolute/path/to/project"]
+    }
+  }
+}

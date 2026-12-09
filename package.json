@@ -1,0 +1,111 @@
+{
+  "name": "@karerckor-dev/issue-tracker",
+  "version": "0.1.0",
+  "description": "Extensible headless issue tracker with transactional plugin commands",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "examples",
+    ".bin"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
+    "check": "npm run typecheck && npm test",
+    "prepare": "npm run build",
+    "prepack": "npm run build",
+    "format": "prettier --write src tests scripts examples .bin/*.mjs .github/workflows README.md CHANGELOG.md docs/releases.md package.json release-please-config.json .release-please-manifest.json tsconfig*.json",
+    "format:check": "prettier --check src tests scripts examples .bin/*.mjs .github/workflows README.md CHANGELOG.md docs/releases.md package.json release-please-config.json .release-please-manifest.json tsconfig*.json",
+    "pack:check": "node scripts/package-smoke.mjs",
+    "pretest": "npm run build"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./plugin": {
+      "types": "./dist/plugin.d.ts",
+      "import": "./dist/plugin.js"
+    },
+    "./storage": {
+      "types": "./dist/storage.d.ts",
+      "import": "./dist/storage.js"
+    },
+    "./storage-json": {
+      "types": "./dist/storage-json.d.ts",
+      "import": "./dist/storage-json.js"
+    },
+    "./config": {
+      "types": "./dist/config.d.ts",
+      "import": "./dist/config.js"
+    },
+    "./plugins/default-statuses": {
+      "types": "./dist/plugins/default-statuses.d.ts",
+      "import": "./dist/plugins/default-statuses.js"
+    },
+    "./plugins/labels": {
+      "types": "./dist/plugins/labels.d.ts",
+      "import": "./dist/plugins/labels.js"
+    },
+    "./plugins/attachments": {
+      "types": "./dist/plugins/attachments.d.ts",
+      "import": "./dist/plugins/attachments.js"
+    },
+    "./plugins/conversations": {
+      "types": "./dist/plugins/conversations.d.ts",
+      "import": "./dist/plugins/conversations.js"
+    },
+    "./cli": {
+      "types": "./dist/cli.d.ts",
+      "import": "./dist/cli.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp.d.ts",
+      "import": "./dist/mcp.js"
+    },
+    "./discovery": {
+      "types": "./dist/discovery.d.ts",
+      "import": "./dist/discovery.js"
+    }
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/core": "^2.5.0",
+    "@modelcontextprotocol/server": "^2.5.0",
+    "ajv": "^8.20.0",
+    "jiti": "^2.7.0",
+    "semver": "^7.8.6"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@types/node": "^22.20.7",
+    "@types/semver": "^7.8.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "bin": {
+    "issues": ".bin/issues",
+    "issues-mcp": ".bin/issues-mcp"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/karerckor/issue-tracker.git"
+  },
+  "homepage": "https://github.com/karerckor/issue-tracker#readme",
+  "bugs": {
+    "url": "https://github.com/karerckor/issue-tracker/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}
