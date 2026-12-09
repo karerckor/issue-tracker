@@ -58,14 +58,14 @@ jobs:
     env:
       RELEASE_TAG: ${{ needs.release-please.outputs.tag || inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: refs/tags/${{ env.RELEASE_TAG }}
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
           registry-url: https://registry.npmjs.org
       - name: Validate version tag and main ancestry
         run: |

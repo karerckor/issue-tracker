@@ -2,7 +2,7 @@
 
 `@karerckor-dev/issue-tracker` is an extensible issue-tracking library for Node.js 22+ and ESM. It provides issue commands, workflow and relationship validation, a TypeScript plugin SDK, and a local JSON storage adapter.
 
-See [Releases](docs/releases.md) for CI, version tags, changelog generation and npm publishing.
+See [Releases](https://github.com/karerckor/issue-tracker/blob/main/docs/releases.md) for CI, version tags, changelog generation and npm publishing.
 
 CLI and MCP stdio executables are included. Git synchronization, production database adapters, and a web UI remain outside the current scope.
 

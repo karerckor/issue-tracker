@@ -14,9 +14,9 @@ execution proceed without an approval round.
 - [x] Rename imports, package metadata, fixtures, README and setup skills.
   Verify with typecheck, complete tests, formatting and old-name search.
 - [x] Create and inspect public GitHub repository `karerckor/issue-tracker`.
-- [ ] Add PR/main CI for Node 22/24, package smoke and formatting. Add release
+- [x] Add PR/main CI for Node 22/24, package smoke and formatting. Add release
   config, changelog, tag validation, publish workflow and maintainer instructions.
-- [ ] Build and install a tarball in `/tmp/issue-tracker-demo`; verify library,
+- [x] Build and install a tarball in `/tmp/issue-tracker-demo`; verify library,
   CLI via local npm execution and temporary npx/pnpx installs, built-in/custom
   plugins, persistence, invalid inputs and MCP. Preserve runnable examples and
   results. Distinguish local tarball validation from public registry validation.
@@ -27,8 +27,10 @@ execution proceed without an approval round.
 
 ## Environment constraints
 
-Shell DNS currently cannot resolve GitHub or npm. GitHub connector can access
-the newly created repository. The workspace disallows writing `.git`, so any
-local Git metadata must live in an allowed temporary directory. npm bootstrap
-and real registry verification require working registry access; no local check
-will be reported as proof of publication.
+Use direct approved `gh api`, `gh pr`, `gh run`, `git push`, `npm view` and
+`npm install` invocations for network access; compound shell commands or flags
+before the npm subcommand run in the restricted sandbox and cannot resolve DNS.
+The workspace disallows writing `.git`; the publication checkout is at
+`/tmp/issue-tracker-publish`. The existing local npm token returned HTTP 401;
+a valid repository `NPM_TOKEN` is needed for the initial publication. No local
+tarball check will be reported as proof of registry publication.
