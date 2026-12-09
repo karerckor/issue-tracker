@@ -71,6 +71,10 @@
       "types": "./dist/mcp.d.ts",
       "import": "./dist/mcp.js"
     },
+    "./api": {
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js"
+    },
     "./discovery": {
       "types": "./dist/discovery.d.ts",
       "import": "./dist/discovery.js"
@@ -78,23 +82,29 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/core": "^2.5.0",
     "@modelcontextprotocol/server": "^2.5.0",
     "ajv": "^8.20.0",
+    "hono": "^5.0.0",
     "jiti": "^2.7.0",
-    "semver": "^7.8.6"
+    "semver": "^7.8.6",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.5.0",
     "@types/node": "^22.20.7",
     "@types/semver": "^7.8.0",
+    "@types/ws": "^8.18.2",
     "prettier": "^3.10.2",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "yaml": "^2.9.1"
   },
   "bin": {
     "issues": ".bin/issues",
-    "issues-mcp": ".bin/issues-mcp"
+    "issues-mcp": ".bin/issues-mcp",
+    "issues-api": ".bin/issues-api"
   },
   "repository": {
     "type": "git",
